@@ -1,0 +1,1126 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#070b12" />
+<title>Pupilómetro digital (estimador)</title>
+<style>
+  :root{
+    --bg:#070b12;
+    --panel:#0d1420;
+    --panel-2:#111b2b;
+    --line:#1e2c42;
+    --ink:#e8f1f5;
+    --ink-dim:#8fa3b8;
+    --ink-faint:#5b6f86;
+    --phos:#5ee6c8;        /* lectura instrumento */
+    --phos-deep:#2fb7a0;
+    --amber:#f4b350;       /* estímulo / advertencia */
+    --red:#f16d6d;
+    --mono:ui-monospace,"SF Mono","JetBrains Mono","Roboto Mono",Menlo,Consolas,monospace;
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:var(--bg);color:var(--ink);font-family:var(--sans);
+    -webkit-font-smoothing:antialiased;overflow-x:hidden;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  .wrap{max-width:520px;margin:0 auto;padding:18px 16px 40px}
+  h1{font-size:19px;font-weight:650;letter-spacing:.2px;margin:0}
+  .eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.28em;text-transform:uppercase;color:var(--phos-deep);margin:0 0 6px}
+  .lede{color:var(--ink-dim);font-size:14px;line-height:1.5;margin:10px 0 0}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:16px}
+  .panel h2{font-size:13px;font-family:var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--ink-dim);margin:0 0 10px;font-weight:600}
+  .disclaimer{border-color:#3a2a12;background:linear-gradient(180deg,#160f04,#120c05)}
+  .disclaimer p{margin:0;color:#e9cfa0;font-size:13px;line-height:1.55}
+  .disclaimer strong{color:#f4b350}
+  label.field{display:block;margin:12px 0 0}
+  label.field span{display:block;font-size:12px;color:var(--ink-dim);margin-bottom:6px}
+  .seg{display:flex;gap:8px;background:var(--panel-2);border:1px solid var(--line);border-radius:11px;padding:5px}
+  .seg button{flex:1;appearance:none;background:transparent;border:0;color:var(--ink-dim);font-family:var(--sans);
+    font-size:13px;padding:11px 8px;border-radius:8px;cursor:pointer;line-height:1.25;transition:.15s}
+  .seg button small{display:block;font-size:11px;color:var(--ink-faint);margin-top:2px}
+  .seg button[aria-pressed="true"]{background:var(--phos);color:#04120f;font-weight:600}
+  .seg button[aria-pressed="true"] small{color:#0a3a30}
+  .btn{appearance:none;border:0;border-radius:12px;padding:15px 18px;font-size:15px;font-weight:600;
+    font-family:var(--sans);cursor:pointer;width:100%;transition:.15s;letter-spacing:.2px}
+  .btn.primary{background:var(--phos);color:#04120f}
+  .btn.primary:active{transform:translateY(1px)}
+  .btn.ghost{background:var(--panel-2);color:var(--ink);border:1px solid var(--line)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .btn.row{margin-top:12px}
+  ul.tips{margin:8px 0 0;padding-left:18px;color:var(--ink-dim);font-size:13px;line-height:1.6}
+  ul.tips b{color:var(--ink)}
+
+  /* ---- Live / cámara ---- */
+  #liveScreen,#resultScreen{display:none}
+  .stage{position:relative;border-radius:16px;overflow:hidden;background:#000;border:1px solid var(--line);aspect-ratio:3/4}
+  video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+  video.rear{transform:none}
+  #overlay{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;transform:scaleX(-1)}
+  #overlay.rear{transform:none}
+  #tapBtn{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:20;appearance:none;cursor:pointer;
+    font-family:var(--mono);font-size:11px;letter-spacing:.06em;padding:8px 14px;border-radius:999px;
+    background:rgba(13,20,32,.82);color:var(--ink);border:1px solid var(--line)}
+  #tapBtn.on{background:var(--phos);color:#04120f;border-color:var(--phos);font-weight:600}
+  #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:60;transition:opacity .04s linear}
+  .hud{position:absolute;left:0;right:0;bottom:0;padding:12px 14px 14px;
+    background:linear-gradient(0deg,rgba(4,8,14,.92),rgba(4,8,14,0));display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
+  .readout{font-family:var(--mono)}
+  .readout .big{font-size:30px;font-weight:600;color:var(--phos);line-height:1;letter-spacing:.02em}
+  .readout .unit{font-size:13px;color:var(--ink-dim)}
+  .readout .lbl{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-faint);margin-bottom:3px}
+  .conf{text-align:right;font-family:var(--mono);font-size:11px;color:var(--ink-dim)}
+  .conf .bar{width:92px;height:6px;border-radius:4px;background:#20304a;margin-top:5px;overflow:hidden}
+  .conf .bar i{display:block;height:100%;width:0;background:var(--phos);transition:width .15s}
+  .status{position:absolute;top:0;left:0;right:0;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;
+    background:linear-gradient(180deg,rgba(4,8,14,.9),rgba(4,8,14,0));font-family:var(--mono);font-size:12px}
+  .pill{background:rgba(94,230,200,.14);color:var(--phos);border:1px solid rgba(94,230,200,.35);
+    padding:4px 10px;border-radius:999px;font-size:11px;letter-spacing:.12em;text-transform:uppercase}
+  .pill.warn{background:rgba(244,179,80,.15);color:var(--amber);border-color:rgba(244,179,80,.4)}
+  .pill.rec{background:rgba(241,109,109,.16);color:var(--red);border-color:rgba(241,109,109,.4)}
+  #trace{width:100%;height:70px;margin-top:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;display:block}
+  .phase-note{font-size:13px;color:var(--ink-dim);text-align:center;margin-top:12px;min-height:20px;line-height:1.4}
+  .countdown{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    font-family:var(--mono);font-size:96px;font-weight:600;color:#fff;text-shadow:0 4px 30px rgba(0,0,0,.7)}
+
+  /* ---- Resultados ---- */
+  .metric-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .metric{background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:12px 13px}
+  .metric.full{grid-column:1/-1}
+  .metric .m-lbl{font-size:11px;color:var(--ink-dim);letter-spacing:.04em}
+  .metric .m-val{font-family:var(--mono);font-size:24px;font-weight:600;color:var(--phos);margin-top:4px}
+  .metric .m-val small{font-size:12px;color:var(--ink-dim);font-weight:400;margin-left:3px}
+  .metric.dim .m-val{color:var(--ink)}
+  .metric.irp{grid-column:1/-1;background:linear-gradient(180deg,#0e1b26,#0c151f);border-color:#1d3550}
+  .irp-row{display:flex;align-items:baseline;gap:14px;margin-top:3px}
+  .irp .big2{font-family:var(--mono);font-size:44px;font-weight:700;line-height:1}
+  .irp-band{font-size:13px;font-weight:600}
+  .irp-scale{font-family:var(--mono);font-size:11px;color:var(--ink-faint);margin-left:auto}
+  .irp-bars{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:13px}
+  .irp-bars .b{font-family:var(--mono);font-size:9px;color:var(--ink-faint);text-transform:uppercase;letter-spacing:.05em;text-align:center}
+  .irp-bars .b .track{height:5px;border-radius:3px;background:#1a2942;margin-top:5px;overflow:hidden}
+  .irp-bars .b .track i{display:block;height:100%;background:var(--phos);transition:width .3s}
+  .irp-warn{font-size:11px;color:#e9cfa0;line-height:1.55;margin-top:13px;padding-top:11px;border-top:1px solid #1d3550}
+  .irp-warn b{color:var(--amber)}
+  #plot{width:100%;height:220px;background:var(--panel-2);border:1px solid var(--line);border-radius:12px;display:block}
+  .qflag{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-family:var(--mono);
+    padding:8px 12px;border-radius:10px;margin-top:2px}
+  .qflag.ok{background:rgba(94,230,200,.1);color:var(--phos);border:1px solid rgba(94,230,200,.3)}
+  .qflag.low{background:rgba(244,179,80,.12);color:var(--amber);border:1px solid rgba(244,179,80,.35)}
+  .footnote{color:var(--ink-faint);font-size:11.5px;line-height:1.55;margin-top:14px}
+  .footnote code{font-family:var(--mono);color:var(--ink-dim)}
+  a.link{color:var(--phos);text-decoration:none;border-bottom:1px solid rgba(94,230,200,.35)}
+  .hidden{display:none!important}
+  /* consentimiento */
+  .consent{display:flex;gap:11px;align-items:flex-start;margin-top:16px;cursor:pointer;
+    background:var(--panel-2);border:1px solid var(--line);border-radius:11px;padding:13px 14px}
+  .consent input{appearance:none;flex:0 0 22px;width:22px;height:22px;margin:0;border:1.5px solid var(--ink-faint);
+    border-radius:6px;background:transparent;position:relative;cursor:pointer;transition:.15s;margin-top:1px}
+  .consent input:checked{background:var(--phos);border-color:var(--phos)}
+  .consent input:checked::after{content:"";position:absolute;left:7px;top:3px;width:5px;height:10px;
+    border:solid #04120f;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+  .consent span{font-size:12.5px;color:var(--ink-dim);line-height:1.5}
+  .consent b{color:var(--ink)}
+  /* paneles desplegables de info */
+  details.info{padding:0;overflow:hidden}
+  details.info summary{list-style:none;cursor:pointer;padding:15px 16px;font-family:var(--mono);font-size:12px;
+    letter-spacing:.1em;text-transform:uppercase;color:var(--phos-deep);display:flex;align-items:center;gap:9px;font-weight:600}
+  details.info summary::-webkit-details-marker{display:none}
+  details.info summary::before{content:"›";font-size:18px;transition:transform .2s;color:var(--ink-faint)}
+  details.info[open] summary::before{transform:rotate(90deg)}
+  .info-body{padding:0 16px 14px}
+  .info-body p{font-size:13px;line-height:1.6;color:var(--ink-dim);margin:0 0 11px}
+  .info-body p:last-child{margin-bottom:0}
+  .info-body b{color:var(--ink)}
+  .info-body .info-strong{color:#e9cfa0;background:#160f04;border:1px solid #3a2a12;border-radius:9px;padding:11px 12px}
+  .info-body .info-strong b{color:var(--amber)}
+  /* HUD doble */
+  .readout.dual{display:flex;gap:18px}
+  .readout.dual .big{font-size:24px}
+  .readout.dual .lbl{margin-bottom:1px}
+  /* resultados binoculares */
+  .asym{grid-column:1/-1;background:linear-gradient(180deg,#0e1b26,#0c151f);border-color:#1d3550}
+  .asym-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:4px}
+  .asym-grid .a{text-align:center}
+  .asym-grid .a .av{font-family:var(--mono);font-size:22px;font-weight:600;color:var(--phos)}
+  .asym-grid .a .al{font-size:10px;color:var(--ink-dim);margin-top:3px;letter-spacing:.03em}
+  .asym-note{font-size:11px;line-height:1.5;margin-top:12px;padding-top:10px;border-top:1px solid #1d3550;color:var(--ink-dim)}
+  .asym-note.flag-ok{color:var(--phos)} .asym-note.flag-warn{color:var(--amber)}
+  .eyecol{grid-column:1/-1;font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--ink-faint);margin:6px 0 -2px;padding-left:2px}
+  .err{color:var(--red);font-size:13px;margin-top:10px;line-height:1.5}
+  .spinner{width:16px;height:16px;border:2px solid rgba(255,255,255,.25);border-top-color:#fff;border-radius:50%;
+    display:inline-block;vertical-align:-3px;animation:spin .8s linear infinite;margin-right:8px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<div id="flash"></div>
+
+<!-- ============ SETUP ============ -->
+<div class="wrap" id="setupScreen">
+  <p class="eyebrow">Reflejo fotomotor · estimador</p>
+  <h1>Pupilómetro digital</h1>
+  <p class="lede">Usa la cámara para estimar el tamaño de la pupila y su respuesta a la luz. Calibra con el diámetro del iris (≈11,7&nbsp;mm), así la medida no depende de la distancia al celular.</p>
+
+  <div class="panel disclaimer">
+    <p><strong>No es un dispositivo médico.</strong> Es una herramienta experimental y complementaria para estimar. No sirve para diagnosticar, ni para decisiones clínicas o de urgencia. Ante cualquier duda de salud, consultá a un profesional.</p>
+  </div>
+
+  <div class="panel">
+    <h2>Modo de medición</h2>
+    <label class="field">
+      <span>¿A quién vas a medir?</span>
+      <div class="seg" id="modeSeg" role="group" aria-label="Modo">
+        <button data-mode="front" aria-pressed="true">Yo mismo<small>cámara frontal · flash de pantalla</small></button>
+        <button data-mode="rear" aria-pressed="false">Otra persona<small>cámara trasera · linterna</small></button>
+      </div>
+    </label>
+    <label class="field">
+      <span>Ojo a evaluar</span>
+      <div class="seg" id="eyeSeg" role="group" aria-label="Ojo">
+        <button data-eye="auto" aria-pressed="true">Auto</button>
+        <button data-eye="left" aria-pressed="false">Izq.</button>
+        <button data-eye="right" aria-pressed="false">Der.</button>
+        <button data-eye="both" aria-pressed="false">Ambos<small>asimetría</small></button>
+      </div>
+    </label>
+
+    <label class="consent" id="consentRow">
+      <input type="checkbox" id="consentChk" />
+      <span>Entiendo que es una <b>estimación complementaria</b>, no un dispositivo médico ni un diagnóstico, y que no debo usarla para decisiones clínicas o de urgencia.</span>
+    </label>
+
+    <button class="btn primary row" id="startBtn" disabled>Activar cámara</button>
+    <div class="err" id="setupErr"></div>
+  </div>
+
+  <details class="panel info">
+    <summary>Aclaraciones y limitaciones · leer antes de usar</summary>
+    <div class="info-body">
+      <p><b>Qué es.</b> Estima el reflejo fotomotor con la cámara. No reemplaza a un pupilómetro clínico ni a una evaluación profesional. Es una herramienta experimental y complementaria.</p>
+      <p><b>Cómo mide el tamaño.</b> Calibra con el diámetro del iris (se asume ≈11,7&nbsp;mm, el promedio poblacional). Como reporta la razón pupila/iris, la medida en mm no depende de la distancia al celular, pero hereda el error de ese supuesto: si tu iris difiere del promedio, todos los mm se corren en proporción.</p>
+      <p><b>Fiabilidad.</b> Se mejoró la detección para <b>ojos marrones</b> y para <b>luz desfavorable</b> (oscuridad o reflejos): el borde de la pupila se detecta por transición de brillo en muchas direcciones, saltando el reflejo especular de la luz y dando más peso al canal rojo. Aun así, en ojos muy oscuros con muy poca luz la confianza puede bajar: siempre mirá el porcentaje de <b>confianza</b>. Latencia y velocidades dependen de los ≈30&nbsp;cuadros/seg de tu cámara.</p>
+      <p><b>Modo toque.</b> Con el botón "✋ Fijar con toque" podés tocar sobre la pupila en la imagen para fijarla, en vez de que la app la busque sola todo el tiempo. Útil cuando la detección automática no engancha bien (acercás la cámara a un ojo, hay reflejos, etc.). En modo "Ambos" tocás una pupila y después la otra. Podés volver a tocar para reubicar.</p>
+      <p><b>Estímulo no calibrado.</b> Un equipo clínico usa una luz calibrada (1000&nbsp;lux, 3,2&nbsp;s). El destello de un celular es más débil y variable, así que la constricción y las velocidades salen sistemáticamente más bajas que los valores normales de la literatura.</p>
+      <p><b>Sobre el índice IRP-e.</b> Es un índice <b>propio y no validado</b>, en escala 0–5. <b>No es el NPi</b> de NeurOptics, que es un algoritmo propietario y no puede reproducirse. La escala 0–5 es solo formato de lectura: el umbral clínico de NPi&nbsp;&lt;3 <b>no</b> se traslada a esta escala. No sirve para descartar ni confirmar nada clínico.</p>
+      <p><b>Asimetría (modo "Ambos").</b> Compara los dos ojos bajo el mismo destello: útil para estimar anisocoria (diferencia de tamaño) y asimetría de la respuesta. <b>No es un test de RAPD</b> (defecto pupilar aferente): ese requiere el test de linterna oscilante, que no puede hacerse bien con un celular.</p>
+      <p><b>Privacidad.</b> Todo el procesamiento ocurre en tu dispositivo. No se envía ninguna imagen a ningún servidor. La primera vez se descarga (~4&nbsp;MB) el modelo de detección facial (requiere conexión).</p>
+      <p class="info-strong">Ante cualquier síntoma o duda de salud (pupila que no reacciona, anisocoria nueva, traumatismo, visión alterada), consultá a un profesional o a una guardia. No uses esta app para decidir en una urgencia.</p>
+    </div>
+  </details>
+
+  <div class="panel">
+    <h2>Para una buena medición</h2>
+    <ul class="tips">
+      <li>Ambiente <b>tenue</b> (no oscuridad total): la cámara necesita ver el ojo antes del destello.</li>
+      <li>Encuadrá <b>toda la cara o los dos ojos</b> y mantené el celular <b>quieto</b> ~25–35&nbsp;cm.</li>
+      <li>Funciona mejor con <b>ojos claros</b>; en ojos muy oscuros el contraste iris/pupila es bajo y la confianza baja.</li>
+      <li>Sacate los anteojos y evitá reflejos fuertes sobre la córnea.</li>
+      <li>Antes del destello, mirá a la cámara sin forzar los ojos.</li>
+    </ul>
+  </div>
+  <p class="footnote">La cámara requiere una página segura (HTTPS). Si abrís el archivo directo (<code>file://</code>) el navegador del celular puede bloquear la cámara; en ese caso, subí el archivo a un hosting con HTTPS y entrá desde ahí.</p>
+</div>
+
+<!-- ============ LIVE ============ -->
+<div class="wrap" id="liveScreen">
+  <div class="stage" id="stage">
+    <video id="video" playsinline muted autoplay></video>
+    <canvas id="overlay"></canvas>
+    <button id="tapBtn" type="button">✋ Fijar con toque: OFF</button>
+    <div class="status">
+      <span id="statePill" class="pill">Buscando ojo…</span>
+      <span id="lightPill" class="pill warn hidden">Luz</span>
+    </div>
+    <div class="hud">
+      <div class="readout" id="readoutMono">
+        <div class="lbl">Pupila</div>
+        <span class="big" id="liveDia">—</span><span class="unit"> mm</span>
+      </div>
+      <div class="readout dual hidden" id="readoutDual">
+        <div><div class="lbl">Izq.</div><span class="big" id="liveDiaL">—</span></div>
+        <div><div class="lbl">Der.</div><span class="big" id="liveDiaR">—</span></div>
+      </div>
+      <div class="conf">
+        confianza<br><span id="confPct">—</span>
+        <div class="bar"><i id="confBar"></i></div>
+      </div>
+    </div>
+    <div class="countdown hidden" id="countdown"></div>
+  </div>
+  <canvas id="trace"></canvas>
+  <div class="phase-note" id="phaseNote">Alineá el ojo dentro del cuadro. Cuando la detección sea estable, iniciá.</div>
+  <button class="btn primary row" id="measureBtn" disabled>Iniciar medición</button>
+  <button class="btn ghost row" id="backBtn">Volver</button>
+</div>
+
+<!-- ============ RESULTS ============ -->
+<div class="wrap" id="resultScreen">
+  <p class="eyebrow">Resultado · reflejo fotomotor</p>
+  <h1>Mediciones estimadas</h1>
+  <div id="qualityFlag"></div>
+  <canvas id="plot"></canvas>
+  <div class="panel">
+    <h2>Parámetros</h2>
+    <div class="metric-grid" id="metrics"></div>
+  </div>
+  <details class="panel info">
+    <summary>Cómo interpretar estos resultados</summary>
+    <div class="info-body">
+      <p><b>Esto es una estimación, no un diagnóstico.</b> Un valor "normal" no descarta un problema y uno "anormal" puede deberse a mala captura (movimiento, poca luz, ojos oscuros). Mirá siempre la <b>confianza</b>.</p>
+      <p><b>IRP-e</b> es un índice propio 0–5, <b>no</b> es el NPi de NeurOptics y no está validado. El umbral clínico NPi&nbsp;&lt;3 no aplica a esta escala.</p>
+      <p><b>Valores de referencia</b> (equipo clínico calibrado, adultos/pediatría): % constricción ~30&nbsp;%, vel. constricción ~3,7&nbsp;mm/s, vel. dilatación ~0,88&nbsp;mm/s, latencia ~230&nbsp;ms, anisocoria en reposo normal ≤0,5&nbsp;mm. Con el destello de un celular tus valores serán más bajos: no los compares 1:1 con estas referencias.</p>
+      <p class="info-strong">Ante síntomas o dudas de salud, consultá a un profesional. No decidas una urgencia con esta app.</p>
+    </div>
+  </details>
+  <button class="btn primary row" id="againBtn">Medir de nuevo</button>
+  <button class="btn ghost row" id="copyBtn">Copiar datos (CSV)</button>
+  <button class="btn ghost row" id="homeBtn">Inicio</button>
+  <p class="footnote">
+    <b>IRP-e</b> es un índice <b>propio</b>: puntúa cada parámetro (constricción, velocidades, latencia) contra rangos de referencia de la literatura y los combina con pesos (constric. y vel. constric. 0,25; vel. máx. 0,20; vel. dil. y latencia 0,15), escalado a 0–5. Es transparente y editable en el código (<code>IRP_REF</code>, <code>IRP_W</code>), pero <b>no está validado</b> y <b>no es el NPi</b> de NeurOptics (algoritmo propietario que no puede reproducirse). El destello del celular no es calibrado como el de un equipo clínico (1000&nbsp;lux), así que los valores absolutos y el índice no son comparables con los umbrales clínicos. Velocidades y latencia dependen de los ≈30&nbsp;fps de tu cámara.
+    <b>Estimación complementaria, no diagnóstico.</b>
+  </p>
+</div>
+
+<script type="module">
+import { FaceLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+/* ---------------- Constantes ---------------- */
+const HVID_MM = 11.7;                 // diámetro visible del iris (calibración)
+const IRIS_L = [468,469,470,471,472]; // centro + borde (ojo 1)
+const IRIS_R = [473,474,475,476,477]; // centro + borde (ojo 2)
+const BASELINE_S = 1.2;               // registro previo al estímulo
+const RECORD_S   = 5.0;               // registro posterior al estímulo
+const FLASH_S    = 0.9;               // duración del destello
+
+/* ---------------- Estado ---------------- */
+let mode = "front", eyeSel = "auto";
+let landmarker=null, stream=null, track=null, torchOn=false, hasTorch=false;
+let running=false, phase="idle";     // idle|scan|baseline|record|done
+let t0=0, samples=[], samplesL=[], samplesR=[], liveTrace=[];
+let smooth={dia:null,conf:0,diaL:null,diaR:null};
+const bilateral = () => eyeSel==="both";
+let tapMode=false;                          // fijar pupila tocando la pantalla
+let manualPts={L:null,R:null,S:null};       // puntos tocados (coords de video)
+let lockedIris={L:null,R:null,S:null};      // escala del iris fijada al tocar
+
+const $ = s => document.querySelector(s);
+const video=$("#video"), overlay=$("#overlay"), octx=overlay.getContext("2d");
+const trace=$("#trace"), tctx=trace.getContext("2d");
+const work=document.createElement("canvas"), wctx=work.getContext("2d",{willReadFrequently:true});
+
+/* ---------------- Segmented controls ---------------- */
+function bindSeg(sel, attr, set){
+  document.querySelectorAll(sel+" button").forEach(b=>{
+    b.addEventListener("click",()=>{
+      document.querySelectorAll(sel+" button").forEach(x=>x.setAttribute("aria-pressed","false"));
+      b.setAttribute("aria-pressed","true"); set(b.dataset[attr]);
+    });
+  });
+}
+bindSeg("#modeSeg","mode",v=>mode=v);
+bindSeg("#eyeSeg","eye",v=>eyeSel=v);
+
+/* ---------------- Carga del modelo ---------------- */
+async function ensureModel(){
+  if(landmarker) return;
+  const fileset=await FilesetResolver.forVisionTasks(
+    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  landmarker=await FaceLandmarker.createFromOptions(fileset,{
+    baseOptions:{
+      modelAssetPath:"https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+      delegate:"GPU"
+    },
+    runningMode:"VIDEO", numFaces:1, outputFaceBlendshapes:false, outputFacialTransformationMatrixes:false
+  });
+}
+
+/* ---------------- Cámara ---------------- */
+async function startCamera(){
+  const facing = mode==="rear" ? "environment" : "user";
+  stream=await navigator.mediaDevices.getUserMedia({
+    video:{ facingMode:{ideal:facing}, width:{ideal:1280}, height:{ideal:960}, frameRate:{ideal:30} },
+    audio:false
+  });
+  video.srcObject=stream;
+  video.classList.toggle("rear", mode==="rear");
+  overlay.classList.toggle("rear", mode==="rear");
+  track=stream.getVideoTracks()[0];
+  const caps = track.getCapabilities ? track.getCapabilities() : {};
+  hasTorch = mode==="rear" && !!caps.torch;
+  // en poca luz conviene priorizar exposición/ISO altos si la cámara lo permite
+  try{
+    const adv=[];
+    if(caps.exposureMode && caps.exposureMode.includes("continuous")) adv.push({exposureMode:"continuous"});
+    if(caps.whiteBalanceMode && caps.whiteBalanceMode.includes("continuous")) adv.push({whiteBalanceMode:"continuous"});
+    if(adv.length) await track.applyConstraints({advanced:adv});
+  }catch(e){}
+  await video.play();
+  await new Promise(r=>{ if(video.videoWidth) r(); else video.onloadedmetadata=r; });
+  sizeCanvases();
+}
+function sizeCanvases(){
+  overlay.width=video.videoWidth; overlay.height=video.videoHeight;
+  work.width=video.videoWidth; work.height=video.videoHeight;
+  const r=trace.getBoundingClientRect();
+  trace.width=r.width*devicePixelRatio; trace.height=r.height*devicePixelRatio;
+}
+
+/* ---------------- Estímulo lumínico ---------------- */
+async function lightOn(){
+  if(hasTorch){ try{ await track.applyConstraints({advanced:[{torch:true}]}); torchOn=true; }catch(e){} }
+  $("#flash").style.opacity = mode==="rear" ? "0" : "1"; // pantalla blanca en modo frontal
+  $("#lightPill").classList.remove("hidden");
+}
+async function lightOff(){
+  if(torchOn){ try{ await track.applyConstraints({advanced:[{torch:false}]}); }catch(e){} torchOn=false; }
+  $("#flash").style.opacity="0";
+  $("#lightPill").classList.add("hidden");
+}
+// leve iluminación de pantalla en modo frontal para poder ver el ojo antes del destello
+function dimScreenLight(on){
+  if(mode==="front") $("#flash").style.opacity = on ? "0.28" : "0";
+}
+
+/* ---------------- Detección de pupila ---------------- */
+function irisGeom(lm, idx, W, H){
+  const c=lm[idx[0]];
+  const cx=c.x*W, cy=c.y*H;
+  let r=0; for(let i=1;i<5;i++){ const p=lm[idx[i]]; r+=Math.hypot(p.x*W-cx,p.y*H-cy);}
+  return {cx,cy,r:r/4};
+}
+// mide radio de pupila por análisis del disco del iris (compatibilidad)
+function measurePupil(cx,cy,irisR){ return analyzePupil(cx,cy,irisR*0.94,false); }
+
+/* --- Muestreo de la región de trabajo --- */
+function grabRegion(cx,cy,R){
+  const pad=Math.ceil(R)+3;
+  const x0=Math.max(0,Math.floor(cx-pad)), y0=Math.max(0,Math.floor(cy-pad));
+  const x1=Math.min(work.width-1,Math.ceil(cx+pad)), y1=Math.min(work.height-1,Math.ceil(cy+pad));
+  const w=x1-x0+1, h=y1-y0+1;
+  if(w<10||h<10) return null;
+  return {d:wctx.getImageData(x0,y0,w,h).data, w, h, x0, y0};
+}
+// luminancia de DETECCIÓN: más peso al rojo → separa mejor pupila (negra) de iris marrón
+function lumAt(reg,x,y){
+  x-=reg.x0; y-=reg.y0;
+  if(x<0||y<0||x>=reg.w-1||y>=reg.h-1) return -1;
+  const xi=x|0, yi=y|0, fx=x-xi, fy=y-yi, W=reg.w, D=reg.d;
+  const L=i=>0.6*D[i]+0.3*D[i+1]+0.1*D[i+2];
+  const i00=((yi*W+xi)<<2), i10=i00+4, i01=i00+(W<<2), i11=i01+4;
+  return (L(i00)*(1-fx)+L(i10)*fx)*(1-fy)+(L(i01)*(1-fx)+L(i11)*fx)*fy;
+}
+// brillo bruto (para detectar reflejo especular y la esclera)
+function briAt(reg,x,y){
+  x-=reg.x0; y-=reg.y0;
+  if(x<0||y<0||x>=reg.w||y>=reg.h) return -1;
+  const i=(((y|0)*reg.w+(x|0))<<2), D=reg.d;
+  return (D[i]+D[i+1]+D[i+2])/3;
+}
+function medOf(a){ if(!a.length)return NaN; const s=[...a].sort((x,y)=>x-y); const n=s.length; return n&1?s[(n-1)/2]:(s[n/2-1]+s[n/2])/2; }
+
+// Detector robusto: borde de pupila por cruce de media-máxima en múltiples rayos,
+// saltando reflejos especulares; refuerzo de contraste para ojos oscuros / poca luz.
+// wantIris=true → también estima el radio del iris (limbo) por los rayos horizontales.
+function analyzePupil(cx,cy,maxR,wantIris){
+  const reg=grabRegion(cx,cy, maxR+2);
+  if(!reg) return null;
+  // nivel de pupila (mínimo central) y de iris (mediana del anillo medio, sin especular)
+  let pupL=999;
+  for(let a=0;a<12;a++){ const an=a/12*6.283, dx=Math.cos(an), dy=Math.sin(an);
+    for(let r=0;r<=maxR*0.18;r+=1){ const L=lumAt(reg,cx+dx*r,cy+dy*r); if(L>=0&&L<pupL) pupL=L; } }
+  const mid=[];
+  for(let a=0;a<24;a++){ const an=a/24*6.283, dx=Math.cos(an), dy=Math.sin(an);
+    for(let r=maxR*0.5;r<=maxR*0.82;r+=1){ const L=lumAt(reg,cx+dx*r,cy+dy*r), B=briAt(reg,cx+dx*r,cy+dy*r);
+      if(L>=0&&B<235) mid.push(L); } }
+  mid.sort((p,q)=>p-q);
+  const irisL = mid.length? mid[mid.length>>1] : pupL+20;
+  const contrast=Math.max(1, irisL-pupL);
+  const thr = pupL + 0.5*contrast;                 // media-máxima = borde de pupila
+  const specLevel = Math.min(250, Math.max(200, irisL+45));
+  // refinar centro con centroide ponderado por oscuridad (robusto al glint)
+  let sx=0,sy=0,sw=0, step=Math.max(1,maxR/40);
+  for(let yy=cy-maxR; yy<=cy+maxR; yy+=step) for(let xx=cx-maxR; xx<=cx+maxR; xx+=step){
+    const dx=xx-cx, dy=yy-cy; if(dx*dx+dy*dy>maxR*maxR) continue;
+    const L=lumAt(reg,xx,yy); if(L<0||L>=thr) continue;
+    const w=thr-L; sx+=xx*w; sy+=yy*w; sw+=w;
+  }
+  let ecx=sw>0?sx/sw:cx, ecy=sw>0?sy/sw:cy;
+  // rayos: primer cruce ascendente por thr (borde de pupila), saltando especular
+  const NR=56, edges=[];
+  for(let k=0;k<NR;k++){
+    const an=k/NR*6.283, dx=Math.cos(an), dy=Math.sin(an);
+    let below=false, edgeR=-1;
+    for(let r=1;r<=maxR;r+=0.75){
+      const B=briAt(reg,ecx+dx*r,ecy+dy*r); if(B<0) break;
+      if(B>=specLevel) continue;                    // ignorar reflejo especular
+      const L=lumAt(reg,ecx+dx*r,ecy+dy*r); if(L<0) break;
+      if(L<thr) below=true; else if(below){ edgeR=r; break; }
+    }
+    if(edgeR>0) edges.push(edgeR);
+  }
+  if(edges.length<6) return null;
+  const med=medOf(edges);
+  const mad=medOf(edges.map(e=>Math.abs(e-med)))||1;
+  const inl=edges.filter(e=>Math.abs(e-med)<=2.5*mad);
+  const rad=inl.length?medOf(inl):med;
+  const inlierRatio=inl.length/NR;
+  // iris/limbo opcional: salto a esclera brillante en rayos ~horizontales
+  let irisR=null;
+  if(wantIris){
+    const ie=[];
+    for(let k=0;k<NR;k++){
+      const an=k/NR*6.283, dy=Math.sin(an); if(Math.abs(dy)>0.45) continue;
+      const dx=Math.cos(an); let prev=-1, best=-1, br=-1;
+      for(let r=rad*1.15;r<=maxR;r+=0.75){
+        const B=briAt(reg,ecx+dx*r,ecy+dy*r); if(B<0) break;
+        if(prev>=0){ const g=B-prev; if(g>best && B>irisL+22){ best=g; br=r; } }
+        prev=B;
+      }
+      if(br>0&&best>9) ie.push(br);
+    }
+    if(ie.length>=3) irisR=medOf(ie);
+  }
+  const cContrast=Math.max(0,Math.min(1,(contrast-5)/38));
+  const cShape=Math.max(0,Math.min(1,1-(mad/(med+1))*3));
+  const cCover=Math.max(0,Math.min(1,inlierRatio/0.8));
+  let conf=0.4*cContrast+0.3*cShape+0.3*cCover;
+  if(rad<2||rad>maxR*0.97) conf*=0.3;
+  return {cx:ecx, cy:ecy, rad, conf, irisR};
+}
+
+/* ---------------- Loop principal ---------------- */
+let lastVideoTime=-1;
+function loop(){
+  if(!running) return;
+  const now=performance.now()/1000;
+  if(video.currentTime!==lastVideoTime && video.readyState>=2){
+    lastVideoTime=video.currentTime;
+    wctx.drawImage(video,0,0,work.width,work.height);
+    octx.clearRect(0,0,overlay.width,overlay.height);
+    if(tapMode){
+      processTap(now);                       // sin búsqueda automática
+    } else {
+      let res=null;
+      try{ res=landmarker.detectForVideo(video, performance.now()); }catch(e){}
+      if(res && res.faceLandmarks && res.faceLandmarks[0]){
+        const lm=res.faceLandmarks[0];
+        const g1=irisGeom(lm,IRIS_L,work.width,work.height);
+        const g2=irisGeom(lm,IRIS_R,work.width,work.height);
+        if(bilateral()){
+          const {left,right}=labelEyes(g1,g2);
+          const pL=analyzePupil(left.cx,left.cy,left.r*0.9,false);
+          const pR=analyzePupil(right.cx,right.cy,right.r*0.9,false);
+          const dL = pL ? (pL.rad/left.r)*HVID_MM : null;
+          const dR = pR ? (pR.rad/right.r)*HVID_MM : null;
+          if(pL) drawOverlay(left,pL,"var(--phos)");
+          if(pR) drawOverlay(right,pR,"var(--amber)");
+          updateLiveDual(dL, pL?pL.conf:0, dR, pR?pR.conf:0);
+          if(phase==="baseline"||phase==="record"){
+            if(pL) samplesL.push({t:now-t0,d:dL,c:pL.conf});
+            if(pR) samplesR.push({t:now-t0,d:dR,c:pR.conf});
+          }
+        } else {
+          let chosen;
+          if(eyeSel==="left") chosen=pickByScreen(g1,g2,"left");
+          else if(eyeSel==="right") chosen=pickByScreen(g1,g2,"right");
+          else chosen = g1.r>=g2.r ? g1 : g2;
+          const pupil=analyzePupil(chosen.cx,chosen.cy,chosen.r*0.9,false);
+          if(pupil){
+            const diaMm = (pupil.rad/chosen.r)*HVID_MM;
+            updateLive(diaMm, pupil.conf);
+            drawOverlay(chosen, pupil);
+            if(phase==="baseline"||phase==="record"){
+              samples.push({t:now-t0, d:diaMm, c:pupil.conf});
+            }
+          } else { updateLive(null, 0); }
+        }
+      } else {
+        bilateral()? updateLiveDual(null,0,null,0) : updateLive(null,0);
+        setPill("Buscando ojo…","warn");
+      }
+    }
+  }
+  drawTrace();
+  runProtocol(now);
+  requestAnimationFrame(loop);
+}
+function pickByScreen(g1,g2,which){
+  // en cámara frontal la imagen está espejada; "izquierdo del paciente" = derecha en pantalla
+  const leftOnScreen = g1.cx<=g2.cx ? g1 : g2;
+  const rightOnScreen = g1.cx<=g2.cx ? g2 : g1;
+  const patientLeftIsScreenRight = (mode==="front");
+  if(which==="left")  return patientLeftIsScreenRight ? rightOnScreen : leftOnScreen;
+  return patientLeftIsScreenRight ? leftOnScreen : rightOnScreen;
+}
+// devuelve {left,right} = ojo izquierdo/derecho del paciente (estable entre cuadros)
+function labelEyes(g1,g2){
+  return { left: pickByScreen(g1,g2,"left"), right: pickByScreen(g1,g2,"right") };
+}
+
+/* ---------------- Modo toque (fijar pupila manualmente) ---------------- */
+// mapea un punto de pantalla → coords del buffer de video (deshaciendo cover + espejo)
+function mapClientToBuffer(clientX,clientY){
+  const r=overlay.getBoundingClientRect();
+  const bw=overlay.width, bh=overlay.height;
+  const scale=Math.max(r.width/bw, r.height/bh);
+  const offX=(r.width-bw*scale)/2, offY=(r.height-bh*scale)/2;
+  let bx=(clientX-r.left-offX)/scale, by=(clientY-r.top-offY)/scale;
+  if(mode!=="rear") bx=bw-bx;               // el frontal está espejado
+  return {x:bx, y:by};
+}
+function assignKey(bx){
+  if(!bilateral()) return "S";
+  const imageRight = bx >= overlay.width/2;
+  const patientLeft = (mode!=="rear") ? imageRight : !imageRight;
+  return patientLeft ? "L" : "R";
+}
+function processTap(now){
+  const keys = bilateral()? ["L","R"] : ["S"];
+  const dias={};
+  for(const key of keys){
+    const pt=manualPts[key]; if(!pt) continue;
+    if(!lockedIris[key]){                    // al tocar: fijar escala del iris una vez
+      const probe=analyzePupil(pt.x,pt.y, 0.30*Math.min(work.width,work.height), true);
+      if(probe && probe.irisR) lockedIris[key]=probe.irisR;
+      else if(probe && probe.rad) lockedIris[key]=probe.rad/0.5; // respaldo: pupila ~50% del iris
+    }
+    const iris=lockedIris[key]; if(!iris) continue;
+    const res=analyzePupil(pt.x,pt.y, iris*0.95, false);
+    if(res){
+      manualPts[key]={x:res.cx,y:res.cy};    // seguimiento suave del punto
+      const dia=(res.rad/iris)*HVID_MM;
+      dias[key]={dia,conf:res.conf};
+      const col = key==="R" ? "var(--amber)" : "var(--phos)";
+      drawPupilCircle(res,col);
+      drawTapMarker(res.cx,res.cy, keys.length>1?(key==="L"?"IZQ":"DER"):"", col);
+      if(phase==="baseline"||phase==="record"){
+        const rec={t:now-t0,d:dia,c:res.conf};
+        if(key==="R") samplesR.push(rec);
+        else if(key==="L") samplesL.push(rec);
+        else samples.push(rec);
+      }
+    }
+  }
+  if(bilateral()) updateLiveDual(dias.L?dias.L.dia:null,dias.L?dias.L.conf:0,dias.R?dias.R.dia:null,dias.R?dias.R.conf:0);
+  else updateLive(dias.S?dias.S.dia:null, dias.S?dias.S.conf:0);
+  if(phase==="scan"){
+    const need=bilateral()?["L","R"]:["S"];
+    const haveAll=need.every(k=>manualPts[k]);
+    if(!haveAll){ setPill(bilateral()?"Tocá las dos pupilas":"Tocá la pupila","warn"); $("#measureBtn").disabled=true; }
+    else { const ready=smooth.conf>0.32; setPill(ready?"Listo (toque)":"Mantené quieto…",ready?"":"warn"); $("#measureBtn").disabled=!ready; }
+  }
+}
+function drawPupilCircle(res,col){
+  octx.lineWidth=Math.max(2,overlay.width/320);
+  octx.strokeStyle=getCssVar(col);
+  octx.beginPath(); octx.arc(res.cx,res.cy,res.rad,0,7); octx.stroke();
+}
+function drawTapMarker(x,y,label,col){
+  const c=getCssVar(col), s=Math.max(9,overlay.width/55);
+  octx.strokeStyle=c; octx.lineWidth=Math.max(1.5,overlay.width/400);
+  octx.beginPath(); octx.moveTo(x-s,y); octx.lineTo(x+s,y); octx.moveTo(x,y-s); octx.lineTo(x,y+s); octx.stroke();
+  if(label){ octx.fillStyle=c; octx.font=`600 ${Math.max(14,overlay.width/32)}px sans-serif`; octx.fillText(label,x+s+5,y-5); }
+}
+
+/* ---------------- Overlay ---------------- */
+function drawOverlay(iris,pupil,col){
+  const pc = col || "rgba(244,179,80,.95)";
+  octx.lineWidth=Math.max(2,overlay.width/320);
+  octx.strokeStyle="rgba(94,230,200,.55)";
+  octx.beginPath(); octx.arc(iris.cx,iris.cy,iris.r,0,7); octx.stroke();
+  octx.strokeStyle=pc.startsWith("var")?getCssVar(pc):pc;
+  octx.beginPath(); octx.arc(pupil.cx,pupil.cy,pupil.rad,0,7); octx.stroke();
+  octx.fillStyle=octx.strokeStyle;
+  octx.beginPath(); octx.arc(pupil.cx,pupil.cy,octx.lineWidth,0,7); octx.fill();
+}
+let _cssCache={};
+function getCssVar(v){
+  const name=v.replace(/var\((.*)\)/,"$1").trim();
+  if(_cssCache[name]) return _cssCache[name];
+  const val=getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return (_cssCache[name]=val||"#f4b350");
+}
+function updateLiveDual(dL,cL,dR,cR){
+  const set=(id,v)=>{ $(id).textContent = (v!=null&&isFinite(v))? v.toFixed(2) : "—"; };
+  if(dL!=null&&isFinite(dL)) smooth.diaL = smooth.diaL==null?dL:smooth.diaL*0.6+dL*0.4;
+  if(dR!=null&&isFinite(dR)) smooth.diaR = smooth.diaR==null?dR:smooth.diaR*0.6+dR*0.4;
+  set("#liveDiaL", dL!=null&&isFinite(dL)?smooth.diaL:null);
+  set("#liveDiaR", dR!=null&&isFinite(dR)?smooth.diaR:null);
+  const conf=Math.min(cL||0,cR||0); // ambos ojos deben verse bien
+  smooth.conf = smooth.conf*0.6+conf*0.4;
+  const pc=Math.round(smooth.conf*100);
+  $("#confPct").textContent=pc+"%"; $("#confBar").style.width=pc+"%";
+  const shown = (smooth.diaL!=null&&smooth.diaR!=null)? (smooth.diaL+smooth.diaR)/2 : null;
+  if(shown!=null){ liveTrace.push({t:performance.now()/1000,d:shown}); if(liveTrace.length>240) liveTrace.shift(); }
+  if(phase==="scan"){
+    const ready = smooth.conf>0.42 && smooth.diaL!=null && smooth.diaR!=null;
+    $("#measureBtn").disabled=!ready;
+    setPill(ready?"Listo (ambos ojos)":"Necesito ver los dos ojos…", ready?"":"warn");
+  }
+  if(!(dL!=null&&isFinite(dL))) smooth.diaL=null;
+  if(!(dR!=null&&isFinite(dR))) smooth.diaR=null;
+}
+function updateLive(dia,conf){
+  if(dia!=null && isFinite(dia)){
+    smooth.dia = smooth.dia==null?dia:smooth.dia*0.6+dia*0.4;
+    smooth.conf = smooth.conf*0.6+conf*0.4;
+    $("#liveDia").textContent = smooth.dia.toFixed(2);
+    const pc=Math.round(smooth.conf*100);
+    $("#confPct").textContent=pc+"%";
+    $("#confBar").style.width=pc+"%";
+    liveTrace.push({t:performance.now()/1000,d:smooth.dia});
+    if(liveTrace.length>240) liveTrace.shift();
+    if(phase==="scan"){
+      const ready = smooth.conf>0.45;
+      $("#measureBtn").disabled=!ready;
+      setPill(ready?"Listo para medir":"Estabilizando…", ready?"":"warn");
+    }
+  } else {
+    $("#liveDia").textContent="—"; $("#confPct").textContent="—"; $("#confBar").style.width="0%";
+    smooth.dia=null; smooth.conf*=0.7;
+    if(phase==="scan") $("#measureBtn").disabled=true;
+  }
+}
+function setPill(txt,cls){
+  const p=$("#statePill"); p.textContent=txt;
+  p.className="pill"+(cls==="warn"?" warn":cls==="rec"?" rec":"");
+}
+
+/* ---------------- Trace en vivo (osciloscopio) ---------------- */
+function drawTrace(){
+  const W=trace.width,H=trace.height;
+  tctx.clearRect(0,0,W,H);
+  tctx.strokeStyle="rgba(30,44,66,.9)"; tctx.lineWidth=1;
+  for(let i=1;i<4;i++){const y=H*i/4;tctx.beginPath();tctx.moveTo(0,y);tctx.lineTo(W,y);tctx.stroke();}
+  if(liveTrace.length<2) return;
+  const ds=liveTrace.map(p=>p.d);
+  let lo=Math.min(...ds)-0.4, hi=Math.max(...ds)+0.4; if(hi-lo<1){const m=(hi+lo)/2;lo=m-0.5;hi=m+0.5;}
+  tctx.strokeStyle="#5ee6c8"; tctx.lineWidth=2*devicePixelRatio; tctx.beginPath();
+  liveTrace.forEach((p,i)=>{
+    const x=W*i/(liveTrace.length-1);
+    const y=H-((p.d-lo)/(hi-lo))*H;
+    i?tctx.lineTo(x,y):tctx.moveTo(x,y);
+  });
+  tctx.stroke();
+}
+
+/* ---------------- Protocolo (máquina de estados) ---------------- */
+let stimFired=false;
+function runProtocol(now){
+  if(phase==="baseline" && now-t0>=0){
+    setPill("Registrando base…","");
+    $("#phaseNote").textContent="Mantené la mirada quieta…";
+    if(!stimFired && now-t0>=BASELINE_S-0.001){
+      stimFired=true;
+      lightOn();
+      setPill("DESTELLO","rec");
+      $("#phaseNote").textContent="Estímulo de luz aplicado.";
+      phase="record";
+      setTimeout(()=>{ if(mode!=="rear") $("#flash").style.opacity=(mode==="front"?"0.28":"0"); else lightOff(); }, FLASH_S*1000);
+      // en rear apagamos linterna tras el pulso; en front bajamos a luz tenue de visualización
+    }
+  } else if(phase==="record"){
+    const el=now-t0;
+    $("#phaseNote").textContent="Midiendo respuesta… "+(RECORD_S-el).toFixed(1)+" s";
+    if(el>=RECORD_S){ finishMeasurement(); }
+  }
+}
+
+/* ---------------- Inicio de medición ---------------- */
+$("#measureBtn").addEventListener("click", async ()=>{
+  if(phase!=="scan") return;
+  samples=[]; samplesL=[]; samplesR=[]; stimFired=false;
+  // cuenta regresiva
+  const cd=$("#countdown"); cd.classList.remove("hidden");
+  for(let k=3;k>=1;k--){ cd.textContent=k; await wait(650); }
+  cd.classList.add("hidden");
+  dimScreenLight(true);       // en frontal, un poco de luz para ver el ojo en la base
+  t0=performance.now()/1000;
+  phase="baseline";
+  $("#measureBtn").disabled=true;
+});
+
+function finishMeasurement(){
+  phase="done"; running=false;
+  lightOff();
+  if(bilateral()){
+    const mL=computeMetrics(samplesL), mR=computeMetrics(samplesR);
+    showResultsBilateral(mL,mR,samplesL,samplesR);
+  } else {
+    const m=computeMetrics(samples);
+    showResults(m,samples);
+  }
+}
+
+/* ---------------- Cálculo de métricas ---------------- */
+function median(a){ if(!a.length)return NaN; const s=[...a].sort((x,y)=>x-y); const n=s.length;
+  return n%2?s[(n-1)/2]:(s[n/2-1]+s[n/2])/2; }
+function smoothSeries(pts,win=5){
+  const d=pts.map(p=>p.d), out=[];
+  for(let i=0;i<d.length;i++){ let s=0,n=0;
+    for(let j=Math.max(0,i-(win>>1));j<=Math.min(d.length-1,i+(win>>1));j++){s+=d[j];n++;}
+    out.push({t:pts[i].t,d:s/n,c:pts[i].c}); }
+  return out;
+}
+function computeMetrics(raw){
+  const good=raw.filter(p=>p.c>0.25 && isFinite(p.d));
+  const pts = smoothSeries(good.length>10?good:raw, 5);
+  const pre = pts.filter(p=>p.t<BASELINE_S-0.05 && p.t>BASELINE_S-0.7);
+  const D0 = pre.length? median(pre.map(p=>p.d)) : (pts.length?median(pts.slice(0,8).map(p=>p.d)):NaN);
+  const post=pts.filter(p=>p.t>=BASELINE_S);
+  let out={D0,valid:false, meanConf: raw.length? raw.reduce((s,p)=>s+p.c,0)/raw.length:0, n:raw.length};
+  if(!post.length||!isFinite(D0)){ return out; }
+  // mínimo (constricción máxima) en 1.6s post-estímulo
+  const cwin=post.filter(p=>p.t<=BASELINE_S+1.6);
+  let min={d:Infinity,t:BASELINE_S};
+  for(const p of (cwin.length?cwin:post)) if(p.d<min.d) min={d:p.d,t:p.t};
+  const amp=D0-min.d;
+  const pct=(amp/D0)*100;
+  // latencia: primer cruce por debajo de D0 - umbral
+  const thr=Math.max(0.08,0.03*D0);
+  let latT=null;
+  for(const p of post){ if(p.t<=min.t && p.d<=D0-thr){ latT=p.t; break; } }
+  const latency = latT!=null ? (latT-BASELINE_S)*1000 : NaN;
+  // velocidad de constricción media
+  const cvDen=(min.t-(latT!=null?latT:BASELINE_S));
+  const CV = cvDen>0.05 ? amp/cvDen : NaN;
+  // velocidad máxima de constricción (derivada)
+  let MCV=0;
+  for(let i=1;i<post.length;i++){ if(post[i].t>min.t+0.05)break;
+    const dt=post[i].t-post[i-1].t; if(dt<=0)continue;
+    const v=-(post[i].d-post[i-1].d)/dt; if(v>MCV)MCV=v; }
+  // velocidad de dilatación (recuperación) media en 1s tras el mínimo
+  const rec=post.filter(p=>p.t>min.t && p.t<=min.t+1.0);
+  let DV=NaN;
+  if(rec.length>2){ DV=(rec[rec.length-1].d-min.d)/(rec[rec.length-1].t-min.t); }
+  // T75: tiempo desde el mínimo hasta recuperar 75% de la amplitud
+  const target=min.d+0.75*amp; let t75=NaN;
+  for(const p of post){ if(p.t>min.t && p.d>=target){ t75=p.t-min.t; break; } }
+  Object.assign(out,{
+    valid:isFinite(amp)&&amp>0.05, Dmin:min.d, tmin:min.t, amp, pct,
+    latency, CV, MCV: MCV||NaN, DV, t75
+  });
+  return out;
+}
+
+/* ---------------- Índice de reactividad propio (IRP-e) ----------------
+   NO es el NPi de NeurOptics (algoritmo propietario). Es un compuesto
+   original y transparente que resume la calidad/brío del reflejo observado
+   en ESTE dispositivo, en una escala 0–5. Cada parámetro se puntúa 0–1 contra
+   valores de referencia y se combina con pesos; luego se escala a 0–5.
+   Referencias clínicas (estímulo calibrado 1000 lux): %constric ~30%,
+   vel. constric ~3,7 mm/s (anómala <0,8), vel. dilatación ~0,88 mm/s,
+   latencia ~230 ms. El destello del celular es más débil y no calibrado,
+   por eso los "objetivos" de crédito pleno son más bajos que la norma clínica
+   y el umbral clínico NPi<3 NO se traslada a esta escala.                  */
+const IRP_REF = {
+  con:{floor:5,  full:20 },   // % constricción
+  cv: {floor:0.5,full:2.0},   // mm/s vel. constricción media
+  mcv:{floor:0.8,full:3.5},   // mm/s vel. constricción máxima
+  dv: {floor:0.2,full:0.9}    // mm/s vel. dilatación
+};
+const IRP_W = { con:0.25, cv:0.25, mcv:0.20, dv:0.15, lat:0.15 };
+function ramp(x,lo,hi){ if(!isFinite(x))return 0; if(hi===lo)return x>=hi?1:0; return Math.max(0,Math.min(1,(x-lo)/(hi-lo))); }
+function latencyScore(ms){
+  if(!isFinite(ms)) return 0.5;      // desconocida → neutral
+  if(ms<120) return 0.4;             // implausiblemente corta → probable artefacto
+  if(ms<=300) return 1;              // rango normal
+  return Math.max(0, 1-(ms-300)/300);// decae hasta 0 a los ~600 ms
+}
+function computeReactivityIndex(m){
+  const reactive = m.valid && isFinite(m.amp) && m.amp>0.15 && isFinite(m.pct) && m.pct>3;
+  const s = {
+    con: ramp(m.pct, IRP_REF.con.floor, IRP_REF.con.full),
+    cv:  ramp(m.CV,  IRP_REF.cv.floor,  IRP_REF.cv.full),
+    mcv: ramp(m.MCV, IRP_REF.mcv.floor, IRP_REF.mcv.full),
+    dv:  ramp(m.DV,  IRP_REF.dv.floor,  IRP_REF.dv.full),
+    lat: latencyScore(m.latency)
+  };
+  const C = IRP_W.con*s.con + IRP_W.cv*s.cv + IRP_W.mcv*s.mcv + IRP_W.dv*s.dv + IRP_W.lat*s.lat;
+  let value = reactive ? 5*C : 0;
+  value = Math.max(0, Math.min(5, value));
+  let band;
+  if(value<0.5)       band={t:"Sin respuesta detectable", c:"var(--red)"};
+  else if(value<2)    band={t:"Respuesta débil / dudosa", c:"var(--amber)"};
+  else if(value<3.5)  band={t:"Respuesta moderada",       c:"var(--phos)"};
+  else                band={t:"Respuesta franca y rápida",c:"var(--phos)"};
+  return {value, band, s, reactive};
+}
+function irpBar(lbl,v){ return `<div class="b">${lbl}<div class="track"><i style="width:${Math.round((v||0)*100)}%"></i></div></div>`; }
+function irpCard(idx){
+  return `<div class="metric irp">
+    <div class="m-lbl">Índice de reactividad estimado (IRP-e)</div>
+    <div class="irp-row">
+      <div class="big2" style="color:${idx.band.c}">${idx.value.toFixed(1)}</div>
+      <div class="irp-band" style="color:${idx.band.c}">${idx.band.t}</div>
+      <div class="irp-scale">/ 5,0</div>
+    </div>
+    <div class="irp-bars">
+      ${irpBar("Constric.",idx.s.con)}
+      ${irpBar("Vel C",idx.s.cv)}
+      ${irpBar("Vel máx",idx.s.mcv)}
+      ${irpBar("Vel dil",idx.s.dv)}
+      ${irpBar("Latencia",idx.s.lat)}
+    </div>
+    <div class="irp-warn"><b>No es el NPi de NeurOptics.</b> Es un índice propio, transparente y <b>no validado</b>. La escala 0–5 es solo formato de lectura: el umbral clínico de NPi &lt;3 <b>no</b> se aplica acá.</div>
+  </div>`;
+}
+
+/* ---------------- Render de resultados ---------------- */
+function fmt(v,d=2,u=""){ return (v==null||!isFinite(v))?'<span style="color:var(--ink-faint)">n/d</span>':v.toFixed(d)+(u?`<small>${u}</small>`:""); }
+function showResults(m,raw){
+  show("result");
+  const q=$("#qualityFlag");
+  const conf=Math.round((m.meanConf||0)*100);
+  if(!m.valid || conf<40){
+    q.innerHTML=`<div class="qflag low">⚠ Confianza ${conf}% — resultado poco fiable. Repetí con más luz ambiente, el ojo más grande en cuadro y sin movimiento.</div>`;
+  } else {
+    q.innerHTML=`<div class="qflag ok">Confianza media ${conf}% · ${m.n} cuadros</div>`;
+  }
+  const idx=computeReactivityIndex(m);
+  const g=$("#metrics");
+  g.innerHTML = irpCard(idx) + `
+    ${cell("Diámetro máx. (base)",fmt(m.D0,2,"mm"))}
+    ${cell("Diámetro mín.",fmt(m.Dmin,2,"mm"))}
+    ${cell("Amplitud (Δ)",fmt(m.amp,2,"mm"))}
+    ${cell("% constricción",fmt(m.pct,1,"%"))}
+    ${cell("Latencia",fmt(m.latency,0,"ms"),true)}
+    ${cell("Vel. constricción",fmt(m.CV,2,"mm/s"),true)}
+    ${cell("Vel. máx. constric.",fmt(m.MCV,2,"mm/s"),true)}
+    ${cell("Vel. dilatación",fmt(m.DV,2,"mm/s"),true)}
+    ${cell("T75 (recuperación)",fmt(m.t75,2,"s"),true)}
+    ${cell("NPi (propietario)",'<span style="color:var(--ink-faint)">no disponible</span>',true)}
+  `;
+  drawPlot(raw,m);
+  window.__lastCSV=toCSV(raw,m);
+}
+function cell(lbl,val,dim){ return `<div class="metric ${dim?'dim':''}"><div class="m-lbl">${lbl}</div><div class="m-val">${val}</div></div>`; }
+
+/* ---------------- Resultados binoculares (asimetría) ---------------- */
+function eyeCells(m,idx){
+  return `
+    ${cell("IRP-e",`<span style="color:${idx.band.c}">${m.valid?idx.value.toFixed(1):'—'}</span><small>/5</small>`)}
+    ${cell("Diám. máx.",fmt(m.D0,2,"mm"))}
+    ${cell("Diám. mín.",fmt(m.Dmin,2,"mm"))}
+    ${cell("Amplitud",fmt(m.amp,2,"mm"),true)}
+    ${cell("% constric.",fmt(m.pct,1,"%"),true)}
+    ${cell("Latencia",fmt(m.latency,0,"ms"),true)}
+    ${cell("Vel. constric.",fmt(m.CV,2,"mm/s"),true)}
+    ${cell("Vel. dilat.",fmt(m.DV,2,"mm/s"),true)}`;
+}
+function showResultsBilateral(mL,mR,rawL,rawR){
+  show("result");
+  const idxL=computeReactivityIndex(mL), idxR=computeReactivityIndex(mR);
+  const confL=Math.round((mL.meanConf||0)*100), confR=Math.round((mR.meanConf||0)*100);
+  const conf=Math.min(confL,confR);
+  const q=$("#qualityFlag");
+  if(conf<40 || !mL.valid || !mR.valid){
+    q.innerHTML=`<div class="qflag low">⚠ Confianza baja (izq ${confL}% · der ${confR}%). Para comparar ojos necesitás ver bien los dos: repetí con más luz y sin movimiento.</div>`;
+  } else {
+    q.innerHTML=`<div class="qflag ok">Confianza — izq ${confL}% · der ${confR}%</div>`;
+  }
+  const aniso=Math.abs(mL.D0-mR.D0);
+  const dPct=Math.abs(mL.pct-mR.pct);
+  const dIdx=Math.abs(idxL.value-idxR.value);
+  let msg, flag;
+  if(!isFinite(aniso)){ msg="No se pudo estimar la anisocoria (captura insuficiente)."; flag="flag-warn"; }
+  else if(aniso<=0.5){ msg="Anisocoria en reposo dentro de lo habitual (≤0,5 mm)."; flag="flag-ok"; }
+  else if(aniso<=1.0){ msg="Anisocoria leve (0,5–1,0 mm): puede ser fisiológica; confirmá con buena captura."; flag="flag-warn"; }
+  else { msg="Diferencia >1,0 mm. Puede ser un artefacto de medición; si es real y nueva, consultá a un profesional."; flag="flag-warn"; }
+  msg += " Esto no es un test de RAPD (defecto aferente): eso requiere linterna oscilante.";
+  const asymCard=`<div class="metric asym">
+    <div class="m-lbl">Asimetría entre ojos</div>
+    <div class="asym-grid">
+      <div class="a"><div class="av">${isFinite(aniso)?aniso.toFixed(2):'—'}</div><div class="al">Anisocoria base (mm)</div></div>
+      <div class="a"><div class="av">${isFinite(dPct)?dPct.toFixed(1):'—'}</div><div class="al">Δ % constric.</div></div>
+      <div class="a"><div class="av">${dIdx.toFixed(1)}</div><div class="al">Δ IRP-e</div></div>
+    </div>
+    <div class="asym-note ${flag}">${msg}</div>
+  </div>`;
+  $("#metrics").innerHTML = asymCard
+    + `<div class="eyecol">Ojo izquierdo</div>` + eyeCells(mL,idxL)
+    + `<div class="eyecol">Ojo derecho</div>`  + eyeCells(mR,idxR)
+    + cell("NPi (propietario)",'<span style="color:var(--ink-faint)">no disponible</span>',true);
+  drawPlot(rawL,mL,rawR,mR);
+  window.__lastCSV=toCSVBilateral(mL,mR,rawL,rawR);
+}
+function toCSVBilateral(mL,mR,rawL,rawR){
+  const iL=computeReactivityIndex(mL), iR=computeReactivityIndex(mR);
+  const f=v=>isFinite(v)?(+v).toFixed(3):"n/d";
+  let s="parametro,ojo_izquierdo,ojo_derecho,unidad\n";
+  const rows=[["IRP_e",iL.value,iR.value,"0-5 (NO es NPi)"],
+   ["diametro_max_base",mL.D0,mR.D0,"mm"],["diametro_min",mL.Dmin,mR.Dmin,"mm"],
+   ["amplitud",mL.amp,mR.amp,"mm"],["porc_constriccion",mL.pct,mR.pct,"%"],
+   ["latencia",mL.latency,mR.latency,"ms"],["vel_constriccion",mL.CV,mR.CV,"mm/s"],
+   ["vel_max_constriccion",mL.MCV,mR.MCV,"mm/s"],["vel_dilatacion",mL.DV,mR.DV,"mm/s"],
+   ["T75",mL.t75,mR.t75,"s"],["confianza_media",mL.meanConf*100,mR.meanConf*100,"%"]];
+  for(const [k,a,b,u] of rows) s+=`${k},${f(a)},${f(b)},${u}\n`;
+  s+=`anisocoria_base,${f(Math.abs(mL.D0-mR.D0))},,mm\n`;
+  s+="\ntiempo_s,diam_izq_mm,conf_izq\n";
+  for(const p of rawL) s+=`${p.t.toFixed(3)},${isFinite(p.d)?p.d.toFixed(3):""},${p.c.toFixed(2)}\n`;
+  s+="\ntiempo_s,diam_der_mm,conf_der\n";
+  for(const p of rawR) s+=`${p.t.toFixed(3)},${isFinite(p.d)?p.d.toFixed(3):""},${p.c.toFixed(2)}\n`;
+  return s;
+}
+
+function drawPlot(raw,m,raw2,m2){
+  const c=$("#plot"), r=c.getBoundingClientRect();
+  c.width=r.width*devicePixelRatio; c.height=r.height*devicePixelRatio;
+  const ctx=c.getContext("2d"), W=c.width,H=c.height, padL=42*devicePixelRatio,padB=26*devicePixelRatio,padT=12*devicePixelRatio,padR=12*devicePixelRatio;
+  ctx.clearRect(0,0,W,H);
+  const s1=raw.filter(p=>isFinite(p.d));
+  const s2=(raw2||[]).filter(p=>isFinite(p.d));
+  const all=s1.concat(s2);
+  if(all.length<2){ ctx.fillStyle="#8fa3b8";ctx.font=`${13*devicePixelRatio}px monospace`;ctx.fillText("Sin datos",padL,H/2);return;}
+  const ts=all.map(p=>p.t), ds=all.map(p=>p.d);
+  const tMin=Math.min(...ts),tMax=Math.max(...ts);
+  let dLo=Math.min(...ds)-0.3,dHi=Math.max(...ds)+0.3;
+  const X=t=>padL+(t-tMin)/(tMax-tMin)*(W-padL-padR);
+  const Y=d=>padT+(1-(d-dLo)/(dHi-dLo))*(H-padT-padB);
+  ctx.strokeStyle="rgba(30,44,66,.9)";ctx.lineWidth=1;ctx.fillStyle="#5b6f86";ctx.font=`${11*devicePixelRatio}px monospace`;
+  for(let i=0;i<=4;i++){const d=dLo+(dHi-dLo)*i/4;const y=Y(d);ctx.beginPath();ctx.moveTo(padL,y);ctx.lineTo(W-padR,y);ctx.stroke();ctx.fillText(d.toFixed(1),4*devicePixelRatio,y+4*devicePixelRatio);}
+  const xs=X(BASELINE_S);
+  ctx.strokeStyle="rgba(244,179,80,.8)";ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(xs,padT);ctx.lineTo(xs,H-padB);ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle="#f4b350";ctx.fillText("luz",xs+4*devicePixelRatio,padT+12*devicePixelRatio);
+  const curve=(pts,color)=>{ ctx.strokeStyle=color;ctx.lineWidth=2.2*devicePixelRatio;ctx.beginPath();
+    pts.forEach((p,i)=>{const x=X(p.t),y=Y(p.d);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.stroke(); };
+  curve(s1, "#5ee6c8");
+  if(s2.length){ curve(s2, "#f4b350");
+    // leyenda
+    ctx.font=`${11*devicePixelRatio}px monospace`;
+    ctx.fillStyle="#5ee6c8";ctx.fillText("● Izq.",W-78*devicePixelRatio,padT+12*devicePixelRatio);
+    ctx.fillStyle="#f4b350";ctx.fillText("● Der.",W-78*devicePixelRatio,padT+26*devicePixelRatio);
+  }
+  if(isFinite(m.D0)){ctx.fillStyle="rgba(94,230,200,.9)";marker(ctx,X(BASELINE_S*0.5),Y(m.D0));}
+  if(isFinite(m.Dmin)){ctx.fillStyle="#f16d6d";marker(ctx,X(m.tmin),Y(m.Dmin));}
+  ctx.fillStyle="#5b6f86";ctx.fillText("tiempo (s)",W/2-30*devicePixelRatio,H-6*devicePixelRatio);
+}
+function marker(ctx,x,y){ctx.beginPath();ctx.arc(x,y,3.5*devicePixelRatio,0,7);ctx.fill();}
+
+function toCSV(raw,m){
+  const idx=computeReactivityIndex(m);
+  let s="parametro,valor,unidad\n";
+  const rows=[["IRP_e_indice_reactividad_propio",idx.value,"0-5 (NO es NPi)"],
+   ["diametro_max_base",m.D0,"mm"],["diametro_min",m.Dmin,"mm"],["amplitud",m.amp,"mm"],
+   ["porc_constriccion",m.pct,"%"],["latencia",m.latency,"ms"],["vel_constriccion",m.CV,"mm/s"],
+   ["vel_max_constriccion",m.MCV,"mm/s"],["vel_dilatacion",m.DV,"mm/s"],["T75",m.t75,"s"],
+   ["confianza_media",(m.meanConf*100),"%"]];
+  for(const [k,v,u] of rows) s+=`${k},${isFinite(v)?(+v).toFixed(3):"n/d"},${u}\n`;
+  s+="\ntiempo_s,diametro_mm,confianza\n";
+  for(const p of raw) s+=`${p.t.toFixed(3)},${isFinite(p.d)?p.d.toFixed(3):""},${p.c.toFixed(2)}\n`;
+  return s;
+}
+
+/* ---------------- Navegación / botones ---------------- */
+function show(which){
+  $("#setupScreen").style.display = which==="setup"?"block":"none";
+  $("#liveScreen").style.display  = which==="live"?"block":"none";
+  $("#resultScreen").style.display= which==="result"?"block":"none";
+}
+function wait(ms){return new Promise(r=>setTimeout(r,ms));}
+
+// El botón de cámara se habilita solo tras aceptar la aclaración
+$("#consentChk").addEventListener("change",e=>{ $("#startBtn").disabled=!e.target.checked; });
+
+// Configura la interfaz en vivo según ojo simple o binocular
+function setLiveMode(){
+  const dual=bilateral();
+  $("#readoutMono").classList.toggle("hidden",dual);
+  $("#readoutDual").classList.toggle("hidden",!dual);
+  smooth={dia:null,conf:0,diaL:null,diaR:null};
+  manualPts={L:null,R:null,S:null}; lockedIris={L:null,R:null,S:null};
+  updateTapHint();
+}
+function updateTapHint(){
+  const dual=bilateral();
+  if(tapMode){
+    $("#phaseNote").textContent = dual
+      ? "Modo toque: tocá la pupila IZQUIERDA y luego la DERECHA en la imagen."
+      : "Modo toque: tocá sobre la pupila en la imagen. Volvé a tocar para reubicar.";
+  } else {
+    $("#phaseNote").textContent = dual
+      ? "Encuadrá los DOS ojos. Cuando ambos se detecten estable, iniciá."
+      : "Alineá el ojo dentro del cuadro. Cuando la detección sea estable, iniciá.";
+  }
+}
+// Toque para fijar la pupila (solo durante el enfoque, no en plena medición)
+$("#stage").addEventListener("click",(e)=>{
+  if(!tapMode || !running || phase!=="scan") return;
+  const p=mapClientToBuffer(e.clientX,e.clientY);
+  if(p.x<0||p.y<0||p.x>=overlay.width||p.y>=overlay.height) return;
+  const key=assignKey(p.x);
+  manualPts[key]={x:p.x,y:p.y};
+  lockedIris[key]=null;                 // recalcular escala del iris para el nuevo punto
+});
+$("#tapBtn").addEventListener("click",(e)=>{
+  e.stopPropagation();
+  tapMode=!tapMode;
+  $("#tapBtn").classList.toggle("on",tapMode);
+  $("#tapBtn").textContent = "✋ Fijar con toque: "+(tapMode?"ON":"OFF");
+  manualPts={L:null,R:null,S:null}; lockedIris={L:null,R:null,S:null};
+  smooth={dia:null,conf:0,diaL:null,diaR:null};
+  $("#measureBtn").disabled=true;
+  updateTapHint();
+});
+
+$("#startBtn").addEventListener("click", async ()=>{
+  const btn=$("#startBtn"), err=$("#setupErr"); err.textContent="";
+  btn.disabled=true; btn.innerHTML='<span class="spinner"></span>Cargando modelo…';
+  try{
+    await ensureModel();
+    btn.innerHTML='<span class="spinner"></span>Activando cámara…';
+    await startCamera();
+    setLiveMode();
+    show("live"); phase="scan"; running=true;
+    setPill("Estabilizando…","warn"); $("#measureBtn").disabled=true;
+    lastVideoTime=-1; requestAnimationFrame(loop);
+  }catch(e){
+    let msg="No se pudo iniciar. ";
+    if(String(e.name)==="NotAllowedError") msg+="Permití el acceso a la cámara en el navegador.";
+    else if(String(e.name)==="NotFoundError") msg+="No se encontró cámara.";
+    else if(String(e.name)==="NotSupportedError"||/secure|https/i.test(String(e.message||e))) msg+="La cámara necesita una página segura (HTTPS). Serví el archivo por HTTPS.";
+    else if(/fetch|network|Failed to/.test(String(e.message||e))) msg+="No se pudo descargar el modelo (revisá tu conexión).";
+    else msg+=String(e.message||e);
+    err.textContent=msg;
+  }finally{
+    btn.disabled=!$("#consentChk").checked; btn.textContent="Activar cámara";
+  }
+});
+
+$("#backBtn").addEventListener("click", stopAll);
+$("#homeBtn").addEventListener("click", ()=>{ stopAll(); });
+$("#againBtn").addEventListener("click", ()=>{
+  setLiveMode();
+  show("live"); phase="scan"; running=true;
+  samples=[]; samplesL=[]; samplesR=[]; liveTrace=[]; stimFired=false;
+  setPill("Estabilizando…","warn"); lastVideoTime=-1; requestAnimationFrame(loop);
+});
+$("#copyBtn").addEventListener("click", async ()=>{
+  const csv=window.__lastCSV||""; const b=$("#copyBtn");
+  try{ await navigator.clipboard.writeText(csv); b.textContent="¡Copiado!"; }
+  catch(e){
+    const bl=new Blob([csv],{type:"text/csv"}); const u=URL.createObjectURL(bl);
+    const a=document.createElement("a"); a.href=u; a.download="pupilometria.csv"; a.click(); URL.revokeObjectURL(u);
+    b.textContent="Descargado";
+  }
+  setTimeout(()=>b.textContent="Copiar datos (CSV)",1600);
+});
+function stopAll(){
+  running=false; phase="idle"; lightOff();
+  if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; }
+  show("setup");
+}
+window.addEventListener("resize", ()=>{ if(running) sizeCanvases(); });
+window.addEventListener("orientationchange", ()=>{ if(running) setTimeout(sizeCanvases,300); });
+
+show("setup");
+</script>
+</body>
+</html>
